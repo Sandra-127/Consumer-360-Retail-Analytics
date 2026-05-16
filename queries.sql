@@ -1,22 +1,108 @@
-Use sales;
-#Count total orders from table
-SELECT COUNT(*) AS Total_Orders FROM orders;
+-- =========================================
+-- Consumer360 Retail Analytics Project
+-- SQL Data Engineering Layer
+-- =========================================
 
-#Count total sales
-SELECT SUM(orders.quantity*products.price) AS Total_sales 
-from orders join products on orders.Product_ID=products.Product_ID;
+-- =========================================
+-- 1. Create Database
+-- =========================================
 
-#Average order value of customers
-SELECT AVG(orders.quantity*products.price) AS Average_order_value 
-from orders join products on orders.Product_ID=products.Product_ID;
+CREATE DATABASE consumer360;
 
-ALTER TABLE orders ADD COLUMN Revenue DECIMAL(10,2);
+USE consumer360;
 
-UPDATE orders o join products p on o.product_id=p.product_id
-SET o.Revenue=o.quantity*p.price;
+-- =========================================
+-- 2. Data Validation
+-- =========================================
 
-#Find the top spending customer
-SELECT c.Name,o.Revenue from customers c join orders o on c.Customer_ID=o.Customer_ID order by o.revenue DESC limit 10;
+-- Check NULL values
 
-#Find the top  sales by cities
-SELECT c.city,SUM(o.Revenue) AS Totalsales from customers c join orders o on c.Customer_ID=o.Customer_ID GROUP BY c.city order by Totalsales desc limit 10; 
+SELECT *
+FROM customers
+WHERE Customer_ID IS NULL;
+
+SELECT *
+FROM orders
+WHERE Order_ID IS NULL;
+
+SELECT *
+FROM products
+WHERE Product_ID IS NULL;
+
+-- Check duplicate orders
+
+SELECT Order_ID, COUNT(*)
+FROM orders
+GROUP BY Order_ID
+HAVING COUNT(*) > 1;
+
+-- Check negative quantities
+
+SELECT *
+FROM orders
+WHERE Quantity < 0;
+
+-- =========================================
+-- 3. Standardize Column Names
+-- =========================================
+
+ALTER TABLE products
+CHANGE `Price (INR)` Price DECIMAL(10,2);
+
+-- =========================================
+-- 4. Revenue Calculation
+-- =========================================
+
+SELECT 
+    o.Order_ID,
+    o.Customer_ID,
+    o.Product_ID,
+    o.Quantity,
+    p.Product_Name,
+    p.Price,
+    (o.Quantity * p.Price) AS Revenue
+FROM orders o
+JOIN products p
+ON o.Product_ID = p.Product_ID;
+
+-- =========================================
+-- 5. Unified Transaction Dataset
+-- =========================================
+
+SELECT
+    o.Order_ID,
+    o.Customer_ID,
+    p.Product_Name,
+    p.Category,
+    o.Quantity,
+    p.Price,
+    (o.Quantity * p.Price) AS Revenue,
+    o.Order_Date,
+    o.Location,
+    o.Occasion
+FROM orders o
+JOIN products p
+ON o.Product_ID = p.Product_ID;
+
+-- =========================================
+-- 6. Create Single Customer View
+-- =========================================
+
+CREATE VIEW single_customer_view AS
+SELECT
+    o.Customer_ID,
+    MAX(o.Order_Date) AS Last_Purchase,
+    COUNT(DISTINCT o.Order_ID) AS Frequency,
+    SUM(o.Quantity * p.Price) AS Monetary,
+    SUM(o.Quantity) AS Total_Quantity,
+    AVG(o.Quantity * p.Price) AS Avg_Order_Value
+FROM orders o
+JOIN products p
+ON o.Product_ID = p.Product_ID
+GROUP BY o.Customer_ID;
+
+-- =========================================
+-- 7. View Final Output
+-- =========================================
+
+SELECT * FROM single_customer_view;
